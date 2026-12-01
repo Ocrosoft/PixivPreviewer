@@ -867,6 +867,7 @@ Texts[Lang.zh_CN] = {
     // 小说排序
     nsort_getWorks: '正在获取第1%/2%页作品',
     nsort_sorting: '正在按收藏量排序',
+    nsort_failed: '排序失败，已恢复原列表',
     nsort_hideFav: '排序时隐藏已收藏的作品',
     nsort_hideFollowed: '排序时隐藏已关注作者作品',
     text_sort: '排序'
@@ -931,6 +932,7 @@ Texts[Lang.en_US] = {
     sort_sortByView: 'Sort by 👀',
     nsort_getWorks: 'Getting novels of page: 1% of 2%',
     nsort_sorting: 'Sorting by bookmark cound',
+    nsort_failed: 'Sorting failed, original list restored',
     nsort_hideFav: 'Hide favorites when sorting',
     nsort_hideFollowed: 'Hide artworks of followed authors when sorting',
     text_sort: 'sort',
@@ -994,6 +996,7 @@ Texts[Lang.ru_RU] = {
     sort_sortByView: 'Сортировать по 👀',
     nsort_getWorks: 'Получение романов страницы: 1% из 2%',
     nsort_sorting: 'Сортировка по количеству закладок',
+    nsort_failed: 'Не удалось отсортировать, исходный список восстановлен',
     nsort_hideFav: 'При сортировке, скрыть избранное',
     nsort_hideFollowed: 'При сортировке, скрыть работы художников на которых подписаны',
     text_sort: 'Сортировать'
@@ -1056,6 +1059,7 @@ Texts[Lang.ja_JP] = {
     sort_sortByView: '👀 でソート',
     nsort_getWorks: '小説のページを取得中：1% / 2%',
     nsort_sorting: 'ブックマーク数で並べ替え',
+    nsort_failed: '並べ替えに失敗しました。元の一覧に戻しました',
     nsort_hideFav: 'ソート時にお気に入りを非表示',
     nsort_hideFollowed: 'ソート時にフォロー済み作者の作品を非表示',
     text_sort: 'ソート'
@@ -4929,7 +4933,10 @@ function PixivNS(callback) {
         let detailDiv = template.children().eq(0).children().eq(1).children().eq(0);
         let titleDiv = detailDiv.children().eq(0);
         if (titleDiv.children().length > 1) {
-            titleDiv.children().eq(0).addClass('pns-series');
+            // 系列名外面可能还包着一层容器，需要给真正的 <a> 加类，
+            // 否则类会落在没有 href 的 div 上，fillTemplate 里取 href 会得到 undefined
+            let seriesContainer = titleDiv.children().eq(0);
+            (seriesContainer.is('a') ? seriesContainer : seriesContainer.find('a').first()).addClass('pns-series');
         } else {
             // 如果作为模板的DIV没有系列，就自己加一个
             let series = $('<a class="pns-series" href="/novel/series/000000"></a>');
@@ -4946,7 +4953,11 @@ function PixivNS(callback) {
             $('head').append('<style>.pns-series:visited{color:rgb(173,173,173)}</style>');
             titleDiv.prepend(series);
         }
-        titleDiv.children().eq(1).children().eq(0).addClass('pns-title').addClass('pns-link');
+        let titleLink = titleDiv.find('a.gtm-novel-searchpage-result-title').first();
+        if (titleLink.length == 0) {
+            titleLink = titleDiv.children().eq(1).children().eq(0);
+        }
+        titleLink.addClass('pns-title').addClass('pns-link');
         detailDiv.find('.gtm-novel-searchpage-result-user:first').addClass('pns-author-img');
         detailDiv.find('.gtm-novel-searchpage-result-user:last').addClass('pns-author');
         let tagDiv = detailDiv.children().eq(2).children().eq(0);
@@ -4962,6 +4973,10 @@ function PixivNS(callback) {
         bookmarkDiv.find('span:first').addClass('pns-text-count');
         tagDiv.children().eq(0).empty().addClass('pns-tag-list');
         let descDiv = tagDiv.children().eq(1);
+        // 描述容器的外层没有截断样式，补一个，避免长描述把卡片撑高
+        if ($('#pns-desc-style').length == 0) {
+            $('head').append('<style id="pns-desc-style">.pns-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;}</style>');
+        }
         descDiv.children().eq(0).addClass('pns-desc');
         // 右下角爱心
         let likeDiv = detailDiv.children().eq(2).children().eq(1);
@@ -4971,6 +4986,34 @@ function PixivNS(callback) {
         likeDiv.find('path:last').css('fill', 'rgb(255, 255, 255)');
 
         return template;
+    }
+
+    function renderTagList(tagList, tags) {
+        let search = getSearchParamsWithoutPage();
+        $.each(tags, function (i, tag) {
+            let href = '/search?q=' + encodeURIComponent(tag) + '&type=novel' + (search.length > 0 ? '&' + search : '');
+            let tagItem = $('<span><a style="color: rgb(61, 118, 153);" href="' + href + '">' + tag + '</a></span>');
+            if (tag == 'R-18' || tag == 'R-18G') {
+                tagItem.find('a').css({ 'color': 'rgb(255, 64, 96)', 'font-weight': 'bold' }).text(tag);
+            }
+            tagList.append(tagItem);
+        });
+    }
+
+    function bindBookmarkClick(like) {
+        like.click(function () {
+            if ($(this).attr('disable')) {
+                return;
+            }
+            let bid = $(this).attr('bookmark-id');
+            let nid = $(this).attr('novel-id');
+            if (bid) {
+                deleteBookmark($(this), bid);
+            } else {
+                addBookmark($(this), nid, 0);
+            }
+            $(this).blur();
+        });
     }
 
     function fillTemplate(template, novel) {
@@ -5000,15 +5043,7 @@ function PixivNS(callback) {
             template.find('.pns-bookmark-count').text(novel.bookmarkCount);
         }
         let tagList = template.find('.pns-tag-list');
-        let search = getSearchParamsWithoutPage();
-        $.each(novel.tags, function (i, tag) {
-            let href = '/search?q=' + encodeURIComponent(tag) + '&type=novel' + (search.length > 0 ? '&' + search : '');
-            let tagItem = $('<span"><a style="color: rgb(61, 118, 153);" href="' + href + '">' + tag + '</a></span>');
-            if (tag == 'R-18' || tag == 'R-18G') {
-                tagItem.find('a').css({ 'color': 'rgb(255, 64, 96)', 'font-weight': 'bold' }).text(tag);
-            }
-            tagList.append(tagItem);
-        });
+        renderTagList(tagList, novel.tags);
         template.find('.pns-desc').html(novel.description).attr('title', template.find('.pns-desc').text());
         let like = template.find('.pns-like');
         like.attr('novel-id', novel.id);
@@ -5017,19 +5052,7 @@ function PixivNS(callback) {
             like.find('path:first').css('color', 'rgb(255, 64, 96)');
             like.find('path:last').css('fill', 'rgb(255, 64, 96)');
         }
-        like.click(function () {
-            if ($(this).attr('disable')) {
-                return;
-            }
-            let bid = $(this).attr('bookmark-id');
-            let nid = $(this).attr('novel-id');
-            if (bid) {
-                deleteBookmark($(this), bid);
-            } else {
-                addBookmark($(this), nid, 0);
-            }
-            $(this).blur();
-        });
+        bindBookmarkClick(like);
         if (g_settings.linkBlank) {
             template.find('a').attr('target', '_blank');
         }
@@ -5131,23 +5154,30 @@ function PixivNS(callback) {
         if (ul == null) {
             return;
         }
-        let template = getNovelTemplate(ul);
-        if (template == null) {
-            return;
-        }
-        let newList = [];
-        $.each(list, function (i, novel) {
-            let e = fillTemplate(template.clone(true), novel);
-            if (e != null) {
-                newList.push(e);
+        try {
+            let template = getNovelTemplate(ul);
+            if (template == null) {
+                throw new Error('can not create novel template');
             }
-        });
-        ul.empty();
-        $.each(newList, function (i, e) {
-            $(e).css('display', 'block');
-            ul.append(e);
-        });
-        hideLoading();
+            let newList = [];
+            $.each(list, function (i, novel) {
+                let e = fillTemplate(template.clone(true), novel);
+                if (e != null) {
+                    newList.push(e);
+                }
+            });
+            ul.empty();
+            $.each(newList, function (i, e) {
+                $(e).css('display', 'block');
+                ul.append(e);
+            });
+            hideLoading();
+        } catch (e) {
+            // 渲染失败时也要关闭 loading，避免一直卡在排序提示上
+            iLog.e('Failed to render sorted novels: ' + e);
+            updateProgress(Texts[g_language].nsort_failed);
+            setTimeout(() => hideLoading(), 3000);
+        }
     }
 
     function getKeyWord() {

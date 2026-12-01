@@ -79,3 +79,54 @@ test('小说某一页请求失败后继续处理；可添加和删除收藏', as
     await like.click();
     await expect(like).not.toHaveAttribute('bookmark-id');
 });
+
+// 真实搜索页中系列作品的标题区有两层容器，系列名和标题都在内层 <a> 上；
+// 按收藏排序后系列作品常常排在第一，模板就会取自这种卡片
+function seriesCard() {
+    return `<div class="col-span-1">
+        <div>
+            <div>
+                <div><div><a class="gtm-novel-searchpage-result-cover" href="/novel/show.php?id=1"><div><div><img src="/cover.jpg"></div></div></a></div></div>
+            </div>
+            <div>
+                <div>
+                    <div>
+                        <div><a class="gtm-novel-searchpage-result-series-title" href="/novel/series/100">Series name</a></div>
+                        <div><div><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1">Seed title</a></div></div>
+                    </div>
+                    <div><a class="gtm-novel-searchpage-result-user" href="/users/1"><img src="/avatar.png"></a>
+                        <a class="gtm-novel-searchpage-result-user" href="/users/1">Author</a></div>
+                    <div>
+                        <div>
+                            <ul><span><a>tag</a></span></ul>
+                            <div><div>Description</div></div>
+                            <div><div><span>1 字</span><span>1 分钟</span><span><span><div><span><svg><path/><path/></svg></span><span>1</span></div></span></span></div></div>
+                        </div>
+                        <div><button><svg><path/><path/></svg></button></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>`;
+}
+
+test('系列作品排在第一时仍能完成排序', async ({ page }) => {
+    await page.route('**/ajax/search/novels/cat?**', route => {
+        const data = [
+            novel(20, 500, { seriesId: '777', seriesTitle: 'Real series' }),
+            novel(21, 100),
+        ];
+        return route.fulfill({ json: { body: { novel: { data } } } });
+    });
+    await openPage(page, {
+        path: '/search?q=cat&type=novel', body: `<div data-ga4-label="works_content"><div>${seriesCard()}</div></div>${pager}`,
+        settings: { enableNovelSort: true, novelPageCount: 1 },
+    });
+    await expect(page.locator('#loading')).toHaveCount(0);
+    await expect(page.locator('.pns-title')).toHaveText(['Novel 20', 'Novel 21']);
+    await expect(page.locator('.pns-title').first()).toHaveAttribute('href', '/novel/show.php?id=20');
+    await expect(page.locator('.pns-desc').first()).toHaveCSS('overflow', 'hidden');
+    await expect(page.locator('.pns-series').first()).toHaveText('Real series');
+    await expect(page.locator('.pns-series').first()).toHaveAttribute('href', '/novel/series/777');
+    await expect(page.locator('.pns-series').last()).toBeHidden();
+});
