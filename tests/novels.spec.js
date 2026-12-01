@@ -130,3 +130,64 @@ test('系列作品排在第一时仍能完成排序', async ({ page }) => {
     await expect(page.locator('.pns-series').first()).toHaveAttribute('href', '/novel/series/777');
     await expect(page.locator('.pns-series').last()).toBeHidden();
 });
+
+// “以系列为单位显示”（gs=1）时卡片结构不同：系列名即标题，单篇卡片才带标签和收藏按钮
+function seriesGroupCard({ series = true, tags = false } = {}) {
+    const href = series ? '/novel/series/100' : '/novel/show.php?id=201';
+    return `<div class="col-span-1">
+        <div>
+            <div><a class="gtm-novel-searchpage-series-result-cover" href="${href}"><img src="/cover.jpg"></a></div>
+            <div>
+                <div><div>R-18</div></div>
+                <a class="gtm-novel-searchpage-series-result-title" href="${href}"><div class="charcoal-text-ellipsis">Series A</div></a>
+                <div><a class="gtm-novel-searchpage-series-result-user" href="/users/3"><div><img src="/avatar.png"></div></a>
+                    <a class="gtm-novel-searchpage-series-result-user" href="/users/3"><span>Writer</span></a></div>
+                ${tags ? '<div><span><a class="gtm-novel-searchpage-series-result-tag" href="/tags/cat/novels">cat</a></span></div>' : ''}
+                <div><div class="charcoal-text-ellipsis">Description</div></div>
+                <div>${series ? '<span>共3话</span>' : ''}<span>1 字</span><span>1 分钟</span><span><span><div><span><svg><path/><path/></svg></span><span>1</span></div></span></span></div>
+                ${tags ? '<div><button><svg><path/><path/></svg></button></div>' : ''}
+            </div>
+        </div>
+    </div>`;
+}
+
+function seriesGroupItem(overrides) {
+    return {
+        id: '100', title: 'Series A', isOneshot: false, bookmarkCount: 500, episodeCount: 3,
+        cover: { urls: { '240mw': '/cover.jpg' } }, tags: ['cat'], userId: '3', userName: 'Writer',
+        profileImageUrl: '/author.png', caption: 'Series description', textLength: 12345,
+        ...overrides,
+    };
+}
+
+test('以系列为单位显示时按收藏排序并整合多页', async ({ page }) => {
+    const requests = [];
+    await page.route('**/ajax/search/novels/cat?**', route => {
+        const params = new URL(route.request().url()).searchParams;
+        requests.push({ gs: params.get('gs'), p: params.get('p') });
+        let data = [];
+        if (params.get('p') === '1') {
+            data = [seriesGroupItem({ bookmarkCount: 100 })];
+        } else if (params.get('p') === '2') {
+            data = [
+                seriesGroupItem({ id: '200', title: 'Series B', bookmarkCount: 900, episodeCount: 12 }),
+                seriesGroupItem({ id: '0', novelId: '201', title: 'One shot', isOneshot: true, bookmarkCount: 300 }),
+            ];
+        }
+        return route.fulfill({ json: { body: { novel: { data } } } });
+    });
+    await openPage(page, {
+        path: '/search?q=cat&type=novel',
+        body: `<div data-ga4-label="works_content"><div>${seriesGroupCard()}</div></div>${pager}`,
+        settings: { enableNovelSort: true, novelPageCount: 2 },
+    });
+    await expect(page.locator('#loading')).toHaveCount(0);
+    await expect(page.locator('.pns-title')).toHaveText(['Series B', 'One shot', 'Series A']);
+    expect(requests).toEqual([{ gs: '1', p: '1' }, { gs: '1', p: '2' }]);
+    await expect(page.locator('.pns-title').first()).toHaveAttribute('href', '/novel/series/200');
+    await expect(page.locator('.pns-title').nth(1)).toHaveAttribute('href', '/novel/show.php?id=201');
+    await expect(page.locator('.pns-bookmark-count')).toHaveText(['900', '300', '100']);
+    await expect(page.locator('.pns-episode').first()).toHaveText('共12话');
+    await expect(page.locator('.pns-episode').nth(1)).toBeHidden();
+    await expect(page.locator('.pns-episode').last()).toHaveText('共3话');
+});

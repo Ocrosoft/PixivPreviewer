@@ -4849,6 +4849,11 @@ function PixivNS(callback) {
         return ul;
     }
 
+    function isSeriesGroupedPage() {
+        // “以系列为单位显示”开启时，卡片封面带有系列的埋点类
+        return $('[data-ga4-label="works_content"] .gtm-novel-searchpage-series-result-cover').length > 0;
+    }
+
     function getSearchParamsWithoutPage() {
         return location.search.substr(1)
             .split('&')
@@ -4887,7 +4892,8 @@ function PixivNS(callback) {
         apiParams.set('ai_type', pageParams.get('ai_type') || '0');
         apiParams.set('csw', pageParams.get('csw') || '0');
         apiParams.set('s_mode', sMode);
-        apiParams.set('gs', pageParams.get('gs') || '0');
+        // “以系列为单位显示”时接口返回的是系列数据，必须和页面保持一致
+        apiParams.set('gs', isSeriesGroupedPage() ? '1' : (pageParams.get('gs') || '0'));
         let pageLang = pageParams.get('lang');
         if (!pageLang) {
             pageLang = $('html').attr('lang');
@@ -4923,6 +4929,9 @@ function PixivNS(callback) {
         if (ul.length == 0 || ul.children().length == 0) {
             iLog.e('Empty list, can not create template.');
             return null;
+        }
+        if (isSeriesGroupedPage()) {
+            return getSeriesTemplate(ul);
         }
         let template = ul.children().eq(0).clone(true);
         // 左侧图片
@@ -4988,6 +4997,120 @@ function PixivNS(callback) {
         return template;
     }
 
+    // “以系列为单位显示”时卡片结构不同：系列名就是标题，且单篇卡片才带标签和收藏按钮
+    function getSeriesTemplate(ul) {
+        let card = ul.children().filter(function () {
+            return $(this).find('.gtm-novel-searchpage-series-result-cover').length > 0;
+        }).first();
+        if (card.length == 0) {
+            iLog.e('Can not find novel series card, can not create template.');
+            return null;
+        }
+        let template = card.clone(true);
+        template.find('.gtm-novel-searchpage-series-result-cover').first()
+            .addClass('pns-link').find('img').first().addClass('pns-img');
+        let titleLink = template.find('.gtm-novel-searchpage-series-result-title').first();
+        titleLink.addClass('pns-title').addClass('pns-link');
+        template.find('.gtm-novel-searchpage-series-result-user:first').addClass('pns-author-img');
+        template.find('.gtm-novel-searchpage-series-result-user:last').addClass('pns-author');
+        // 描述在标题之后的第一个省略容器里
+        let desc = titleLink.nextAll('div').find('.charcoal-text-ellipsis').first();
+        if (desc.length == 0) {
+            desc = titleLink.siblings().find('.charcoal-text-ellipsis').first();
+        }
+        desc.addClass('pns-desc');
+        // 统计区是描述块的下一个兄弟（话数 / 字数 / 时长 / 收藏）
+        let stats = desc.length > 0 ? desc.parent().next('div') : $();
+        if (stats.length == 0 || stats.children('span').length == 0) {
+            stats = template.find('div').filter(function () {
+                return $(this).children('span').length > 2;
+            }).last();
+        }
+        let statItems = stats.children('span');
+        statItems.each(function () {
+            let text = this.textContent;
+            if (/[话話]|episodes?\b/i.test(text)) {
+                $(this).addClass('pns-episode');
+            } else if (/字|words?|characters?/i.test(text)) {
+                $(this).addClass('pns-text-count');
+            }
+        });
+        statItems.last().find('span:last').addClass('pns-bookmark-count').parent().addClass('pns-bookmark-div');
+        // 标签只在单篇卡片出现
+        let tagList = template.find('.gtm-novel-searchpage-series-result-tag').first().parent().parent();
+        tagList.empty().addClass('pns-tag-list');
+        // 收藏按钮只在单篇卡片出现
+        let likeButton = template.find('button').last();
+        let svg = likeButton.find('svg');
+        if (svg.length > 0) {
+            svg.attr('class', svg.attr('class') + ' pns-like');
+            likeButton.find('path:first').css('color', 'rgb(31, 31, 31)');
+            likeButton.find('path:last').css('fill', 'rgb(255, 255, 255)');
+        }
+        return template;
+    }
+
+    function fillSeriesTemplate(template, novel) {
+        let href = novel.isOneshot ? '/novel/show.php?id=' + novel.id : '/novel/series/' + novel.id;
+        template.find('.pns-link').attr('href', href);
+        template.find('.pns-img').attr('src', novel.url);
+        template.find('.pns-title').text(novel.title).attr('title', novel.title);
+        let authorHref = '/users/' + novel.userId;
+        template.find('.pns-author').text(novel.userName).attr('href', authorHref);
+        template.find('.pns-author-img').attr('href', authorHref).find('img').attr('src', novel.profileImageUrl);
+        let desc = template.find('.pns-desc');
+        desc.text(novel.description).attr('title', novel.description);
+        desc.css('display', novel.description != '' ? '' : 'none');
+        let episode = template.find('.pns-episode');
+        if (episode.length > 0) {
+            if (novel.isOneshot) {
+                episode.hide();
+            } else {
+                episode.show().text(episode.text().replace(/\d+/, novel.episodeCount));
+            }
+        }
+        let textCount = Number(novel.textCount);
+        let formattedTextCount = Number.isFinite(textCount) ? textCount.toLocaleString('en-US') : novel.textCount;
+        let textItem = template.find('.pns-text-count');
+        textItem.text(textItem.text().replace(/[\d,]+/, formattedTextCount));
+        let bookmarkDiv = template.find('.pns-bookmark-div');
+        if (novel.bookmarkCount == 0) {
+            bookmarkDiv.hide();
+        } else {
+            bookmarkDiv.show().find('.pns-bookmark-count').text(novel.bookmarkCount);
+        }
+        let tagList = template.find('.pns-tag-list');
+        if (tagList.length > 0) {
+            tagList.empty();
+            if (novel.isOneshot && novel.tags && novel.tags.length > 0) {
+                renderTagList(tagList, novel.tags);
+                tagList.css('display', '');
+            } else {
+                tagList.css('display', 'none');
+            }
+        }
+        let like = template.find('.pns-like');
+        if (like.length > 0) {
+            // 系列作品本身不能收藏，只有单篇卡片保留爱心
+            like.closest('button').parent().toggle(!!novel.isOneshot);
+            if (novel.isOneshot) {
+                like.attr('novel-id', novel.id);
+                if (novel.bookmarkData) {
+                    like.attr('bookmark-id', novel.bookmarkData.id);
+                    like.find('path:first').css('color', 'rgb(255, 64, 96)');
+                    like.find('path:last').css('fill', 'rgb(255, 64, 96)');
+                } else {
+                    like.removeAttr('bookmark-id');
+                }
+                bindBookmarkClick(like);
+            }
+        }
+        if (g_settings.linkBlank) {
+            template.find('a').attr('target', '_blank');
+        }
+        return template;
+    }
+
     function renderTagList(tagList, tags) {
         let search = getSearchParamsWithoutPage();
         $.each(tags, function (i, tag) {
@@ -5019,6 +5142,9 @@ function PixivNS(callback) {
     function fillTemplate(template, novel) {
         if (template == null || novel == null) {
             return null;
+        }
+        if (novel.seriesGroup) {
+            return fillSeriesTemplate(template, novel);
         }
         let link = template.find('.pns-link:first').attr('href').replace(/id=\d+/g, 'id=' + novel.id);
         template.find('.pns-link').attr('href', link);
@@ -5059,6 +5185,27 @@ function PixivNS(callback) {
         return template;
     }
 
+    // gs=1 时接口返回系列或单篇的聚合数据，字段与普通作品不同，统一成卡片需要的格式
+    function normalizeNovel(novel) {
+        let cover = novel.cover && novel.cover.urls ? novel.cover.urls : {};
+        return {
+            id: novel.isOneshot ? novel.novelId : String(novel.id),
+            title: novel.title,
+            url: cover['240mw'] || cover['480mw'] || cover['original'] || '',
+            userId: novel.userId,
+            userName: novel.userName,
+            profileImageUrl: novel.profileImageUrl,
+            textCount: novel.textLength,
+            bookmarkCount: novel.bookmarkCount,
+            bookmarkData: novel.bookmarkData,
+            description: novel.caption || '',
+            tags: novel.tags || [],
+            isOneshot: novel.isOneshot,
+            episodeCount: novel.episodeCount,
+            seriesGroup: true,
+        };
+    }
+
     function getNovelByPage(key, from, to, total) {
         if (total == undefined) {
             total = to - from;
@@ -5066,13 +5213,15 @@ function PixivNS(callback) {
 
         let useLegacyUrlRule = isLegacyNovelSearchPage();
         let url = getNovelAjaxUrl(key, from, useLegacyUrlRule);
+        let seriesGrouped = isSeriesGroupedPage();
 
         updateProgress(Texts[g_language].nsort_getWorks.replace('1%', total - to + from + 1).replace('2%', total));
 
         let novelList = [];
         function onLoadFinish(data, resolve) {
             if (data && data.body && data.body.novel && data.body.novel.data) {
-                novelList = novelList.concat(data.body.novel.data);
+                let list = data.body.novel.data;
+                novelList = novelList.concat(seriesGrouped ? list.map(normalizeNovel) : list);
             }
 
             if (from == to - 1) {
