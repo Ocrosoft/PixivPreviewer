@@ -868,6 +868,12 @@ Texts[Lang.zh_CN] = {
     nsort_getWorks: '正在获取第1%/2%页作品',
     nsort_sorting: '正在按收藏量排序',
     nsort_failed: '排序失败，已恢复原列表',
+    nsort_empty: '没有符合条件的小说',
+    nsort_bookmark: '收藏',
+    nsort_episodes: '共%1话',
+    nsort_characters: '%1 字',
+    nsort_words: '%1 词',
+    nsort_minutes: '%1 分钟',
     nsort_hideFav: '排序时隐藏已收藏的作品',
     nsort_hideFollowed: '排序时隐藏已关注作者作品',
     text_sort: '排序'
@@ -933,6 +939,12 @@ Texts[Lang.en_US] = {
     nsort_getWorks: 'Getting novels of page: 1% of 2%',
     nsort_sorting: 'Sorting by bookmark cound',
     nsort_failed: 'Sorting failed, original list restored',
+    nsort_empty: 'No novels match the filters',
+    nsort_bookmark: 'Bookmark',
+    nsort_episodes: 'Episodes: %1',
+    nsort_characters: '%1 characters',
+    nsort_words: '%1 words',
+    nsort_minutes: '%1 min',
     nsort_hideFav: 'Hide favorites when sorting',
     nsort_hideFollowed: 'Hide artworks of followed authors when sorting',
     text_sort: 'sort',
@@ -997,6 +1009,12 @@ Texts[Lang.ru_RU] = {
     nsort_getWorks: 'Получение романов страницы: 1% из 2%',
     nsort_sorting: 'Сортировка по количеству закладок',
     nsort_failed: 'Не удалось отсортировать, исходный список восстановлен',
+    nsort_empty: 'Нет новелл, соответствующих фильтрам',
+    nsort_bookmark: 'В закладки',
+    nsort_episodes: 'Глав: %1',
+    nsort_characters: 'Символов: %1',
+    nsort_words: 'Слов: %1',
+    nsort_minutes: '%1 мин',
     nsort_hideFav: 'При сортировке, скрыть избранное',
     nsort_hideFollowed: 'При сортировке, скрыть работы художников на которых подписаны',
     text_sort: 'Сортировать'
@@ -1060,6 +1078,12 @@ Texts[Lang.ja_JP] = {
     nsort_getWorks: '小説のページを取得中：1% / 2%',
     nsort_sorting: 'ブックマーク数で並べ替え',
     nsort_failed: '並べ替えに失敗しました。元の一覧に戻しました',
+    nsort_empty: '条件に一致する小説はありません',
+    nsort_bookmark: 'ブックマーク',
+    nsort_episodes: '全%1話',
+    nsort_characters: '%1字',
+    nsort_words: '%1語',
+    nsort_minutes: '%1分',
     nsort_hideFav: 'ソート時にお気に入りを非表示',
     nsort_hideFollowed: 'ソート時にフォロー済み作者の作品を非表示',
     text_sort: 'ソート'
@@ -4833,6 +4857,8 @@ function PixivSK(callback) {
 
 /* ---------------------------------------- 小说 ---------------------------------------- */
 function PixivNS(callback) {
+    let loading;
+
     function findNovelSection() {
         let worksContent = $('[data-ga4-label="works_content"]');
         if (worksContent.length > 0) {
@@ -4997,113 +5023,83 @@ function PixivNS(callback) {
         return template;
     }
 
-    // “以系列为单位显示”时卡片结构不同：系列名就是标题，且单篇卡片才带标签和收藏按钮
+    // 分组卡片的封面、标题和作者使用同一结构，其余元素按每条结果生成。
     function getSeriesTemplate(ul) {
-        let card = ul.children().filter(function () {
-            return $(this).find('.gtm-novel-searchpage-series-result-cover').length > 0;
-        }).first();
-        if (card.length == 0) {
+        let card = ul.children().has('.gtm-novel-searchpage-series-result-cover').first();
+        let template = card.clone();
+        let cover = template.find('a.gtm-novel-searchpage-series-result-cover').first();
+        let title = template.find('a.gtm-novel-searchpage-series-result-title').first();
+        let authors = template.find('a.gtm-novel-searchpage-series-result-user');
+        let details = title.parents().has(authors.first()).first();
+        if (!cover.length || !details.length || authors.length < 2) {
             iLog.e('Can not find novel series card, can not create template.');
             return null;
         }
-        let template = card.clone(true);
-        template.find('.gtm-novel-searchpage-series-result-cover').first()
-            .addClass('pns-link').find('img').first().addClass('pns-img');
-        let titleLink = template.find('.gtm-novel-searchpage-series-result-title').first();
-        titleLink.addClass('pns-title').addClass('pns-link');
-        template.find('.gtm-novel-searchpage-series-result-user:first').addClass('pns-author-img');
-        template.find('.gtm-novel-searchpage-series-result-user:last').addClass('pns-author');
-        // 描述在标题之后的第一个省略容器里
-        let desc = titleLink.nextAll('div').find('.charcoal-text-ellipsis').first();
-        if (desc.length == 0) {
-            desc = titleLink.siblings().find('.charcoal-text-ellipsis').first();
-        }
-        desc.addClass('pns-desc');
-        // 统计区是描述块的下一个兄弟（话数 / 字数 / 时长 / 收藏）
-        let stats = desc.length > 0 ? desc.parent().next('div') : $();
-        if (stats.length == 0 || stats.children('span').length == 0) {
-            stats = template.find('div').filter(function () {
-                return $(this).children('span').length > 2;
-            }).last();
-        }
-        let statItems = stats.children('span');
-        statItems.each(function () {
-            let text = this.textContent;
-            if (/[话話]|episodes?\b/i.test(text)) {
-                $(this).addClass('pns-episode');
-            } else if (/字|words?|characters?/i.test(text)) {
-                $(this).addClass('pns-text-count');
-            }
-        });
-        statItems.last().find('span:last').addClass('pns-bookmark-count').parent().addClass('pns-bookmark-div');
-        // 标签只在单篇卡片出现
-        let tagList = template.find('.gtm-novel-searchpage-series-result-tag').first().parent().parent();
-        tagList.empty().addClass('pns-tag-list');
-        // 收藏按钮只在单篇卡片出现
-        let likeButton = template.find('button').last();
-        let svg = likeButton.find('svg');
-        if (svg.length > 0) {
-            svg.attr('class', svg.attr('class') + ' pns-like');
-            likeButton.find('path:first').css('color', 'rgb(31, 31, 31)');
-            likeButton.find('path:last').css('fill', 'rgb(255, 255, 255)');
-        }
+
+        cover.addClass('pns-link').find('img').first().addClass('pns-img');
+        title.addClass('pns-title pns-link');
+        authors.first().addClass('pns-author-img');
+        authors.last().addClass('pns-author');
+
+        let titleRow = details.children().has(title).add(title.filter(details.children()));
+        let authorRow = details.children().has(authors).add(authors.filter(details.children()));
+        details.children().not(titleRow.add(authorRow)).remove();
+        details.addClass('pns-group-details').css('position', 'relative');
+
+        $('<div class="pns-restriction" style="align-self:flex-start;color:white;background:rgb(255,64,96);font-weight:bold;font-size:12px;border-radius:4px;padding:0 4px;"></div>')
+            .insertBefore(titleRow.first());
+        details.append(
+            '<div class="pns-tag-list" style="display:flex;flex-wrap:wrap;gap:4px 8px;"></div>',
+            '<div class="pns-desc" style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;"></div>',
+            '<div style="display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--charcoal-text3);font-size:12px;">' +
+            '<span class="pns-episode"></span><span class="pns-text-count"></span><span class="pns-reading-time"></span>' +
+            '<span class="pns-bookmark-div"><span aria-hidden="true">♥ </span><span class="pns-bookmark-count"></span></span></div>'
+        );
         return template;
     }
 
     function fillSeriesTemplate(template, novel) {
+        let texts = Texts[g_language];
         let href = novel.isOneshot ? '/novel/show.php?id=' + novel.id : '/novel/series/' + novel.id;
         template.find('.pns-link').attr('href', href);
-        template.find('.pns-img').attr('src', novel.url);
-        template.find('.pns-title').text(novel.title).attr('title', novel.title);
+        template.find('.pns-img').removeAttr('srcset').attr('src', novel.url);
+        let title = template.find('.pns-title').attr('title', novel.title);
+        let titleText = title.find('.charcoal-text-ellipsis').first();
+        (titleText.length ? titleText : title).text(novel.title);
         let authorHref = '/users/' + novel.userId;
         template.find('.pns-author').text(novel.userName).attr('href', authorHref);
-        template.find('.pns-author-img').attr('href', authorHref).find('img').attr('src', novel.profileImageUrl);
-        let desc = template.find('.pns-desc');
-        desc.text(novel.description).attr('title', novel.description);
-        desc.css('display', novel.description != '' ? '' : 'none');
-        let episode = template.find('.pns-episode');
-        if (episode.length > 0) {
-            if (novel.isOneshot) {
-                episode.hide();
-            } else {
-                episode.show().text(episode.text().replace(/\d+/, novel.episodeCount));
-            }
-        }
+        template.find('.pns-author-img').attr('href', authorHref).find('img')
+            .removeAttr('srcset').attr('src', novel.profileImageUrl);
+
+        let restriction = novel.xRestrict === 1 ? 'R-18' : (novel.xRestrict === 2 ? 'R-18G' : '');
+        template.find('.pns-restriction').text(restriction).toggle(Boolean(restriction));
+        template.find('.pns-desc').text(novel.description).attr('title', novel.description)
+            .css('display', novel.description ? '' : 'none');
+
+        template.find('.pns-episode').text(texts.nsort_episodes.replace('%1', novel.episodeCount))
+            .toggle(!novel.isOneshot && novel.episodeCount != null);
         let textCount = Number(novel.textCount);
-        let formattedTextCount = Number.isFinite(textCount) ? textCount.toLocaleString('en-US') : novel.textCount;
-        let textItem = template.find('.pns-text-count');
-        textItem.text(textItem.text().replace(/[\d,]+/, formattedTextCount));
-        let bookmarkDiv = template.find('.pns-bookmark-div');
-        if (novel.bookmarkCount == 0) {
-            bookmarkDiv.hide();
-        } else {
-            bookmarkDiv.show().find('.pns-bookmark-count').text(novel.bookmarkCount);
-        }
+        let textLabel = novel.useWordCount ? texts.nsort_words : texts.nsort_characters;
+        template.find('.pns-text-count').text(textLabel.replace('%1', textCount.toLocaleString('en-US')))
+            .toggle(Number.isFinite(textCount));
+        template.find('.pns-reading-time').text(texts.nsort_minutes.replace('%1', Math.ceil(novel.readingTime / 60)))
+            .toggle(novel.readingTime > 0);
+        template.find('.pns-bookmark-count').text(novel.bookmarkCount);
+        template.find('.pns-bookmark-div').toggle(novel.bookmarkCount > 0);
+
         let tagList = template.find('.pns-tag-list');
-        if (tagList.length > 0) {
-            tagList.empty();
-            if (novel.isOneshot && novel.tags && novel.tags.length > 0) {
-                renderTagList(tagList, novel.tags);
-                tagList.css('display', '');
-            } else {
-                tagList.css('display', 'none');
-            }
-        }
-        let like = template.find('.pns-like');
-        if (like.length > 0) {
-            // 系列作品本身不能收藏，只有单篇卡片保留爱心
-            like.closest('button').parent().toggle(!!novel.isOneshot);
-            if (novel.isOneshot) {
-                like.attr('novel-id', novel.id);
-                if (novel.bookmarkData) {
-                    like.attr('bookmark-id', novel.bookmarkData.id);
-                    like.find('path:first').css('color', 'rgb(255, 64, 96)');
-                    like.find('path:last').css('fill', 'rgb(255, 64, 96)');
-                } else {
-                    like.removeAttr('bookmark-id');
-                }
-                bindBookmarkClick(like);
-            }
+        if (novel.isOneshot) {
+            renderTagList(tagList, novel.tags);
+            let like = $('<button type="button" class="charcoal-icon-button pns-like" ' +
+                'style="position:absolute;right:0;bottom:0;width:32px;height:32px;display:grid;place-items:center;">' +
+                '<svg aria-hidden="true" viewBox="0 0 12 12" width="20" height="20">' +
+                '<path fill="currentColor" d="M9 .75a2.9 2.9 0 0 0-3 1.78A2.9 2.9 0 0 0 3 .75 3 3 0 0 0 0 3.75c0 3.14 3.23 5.69 6 7.5 2.77-1.81 6-4.36 6-7.5a3 3 0 0 0-3-3z"/></svg></button>');
+            like.attr({ 'aria-label': texts.nsort_bookmark, 'novel-id': novel.id });
+            setNovelBookmarkState(like, novel.bookmarkData?.id);
+            bindBookmarkClick(like);
+            template.find('.pns-group-details').css('padding-right', '40px').append(like);
+        } else {
+            template.find('.pns-group-details').css('padding-right', 0);
         }
         if (g_settings.linkBlank) {
             template.find('a').attr('target', '_blank');
@@ -5115,12 +5111,28 @@ function PixivNS(callback) {
         let search = getSearchParamsWithoutPage();
         $.each(tags, function (i, tag) {
             let href = '/search?q=' + encodeURIComponent(tag) + '&type=novel' + (search.length > 0 ? '&' + search : '');
-            let tagItem = $('<span><a style="color: rgb(61, 118, 153);" href="' + href + '">' + tag + '</a></span>');
+            let link = $('<a>').attr('href', href).text(tag).css('color', 'rgb(61, 118, 153)');
             if (tag == 'R-18' || tag == 'R-18G') {
-                tagItem.find('a').css({ 'color': 'rgb(255, 64, 96)', 'font-weight': 'bold' }).text(tag);
+                link.css({ 'color': 'rgb(255, 64, 96)', 'font-weight': 'bold' });
             }
-            tagList.append(tagItem);
+            tagList.append($('<span>').append(link));
         });
+    }
+
+    function setNovelBookmarkState(element, bookmarkId) {
+        let bookmarked = bookmarkId != null;
+        if (bookmarked) {
+            element.attr('bookmark-id', bookmarkId);
+        } else {
+            element.removeAttr('bookmark-id');
+        }
+        if (element.is('button')) {
+            element.attr('aria-pressed', String(bookmarked))
+                .css('color', bookmarked ? 'rgb(255, 64, 96)' : 'var(--charcoal-text2, #1f1f1f)');
+        } else {
+            element.find('path:first').css('color', bookmarked ? 'rgb(255, 64, 96)' : 'rgb(31, 31, 31)');
+            element.find('path:last').css('fill', bookmarked ? 'rgb(255, 64, 96)' : 'rgb(255, 255, 255)');
+        }
     }
 
     function bindBookmarkClick(like) {
@@ -5173,11 +5185,7 @@ function PixivNS(callback) {
         template.find('.pns-desc').html(novel.description).attr('title', template.find('.pns-desc').text());
         let like = template.find('.pns-like');
         like.attr('novel-id', novel.id);
-        if (novel.bookmarkData) {
-            like.attr('bookmark-id', novel.bookmarkData.id);
-            like.find('path:first').css('color', 'rgb(255, 64, 96)');
-            like.find('path:last').css('fill', 'rgb(255, 64, 96)');
-        }
+        setNovelBookmarkState(like, novel.bookmarkData?.id);
         bindBookmarkClick(like);
         if (g_settings.linkBlank) {
             template.find('a').attr('target', '_blank');
@@ -5195,7 +5203,10 @@ function PixivNS(callback) {
             userId: novel.userId,
             userName: novel.userName,
             profileImageUrl: novel.profileImageUrl,
-            textCount: novel.textLength,
+            textCount: novel.useWordCount ? novel.publishedWordCount : novel.textLength,
+            useWordCount: novel.useWordCount,
+            readingTime: novel.publishedReadingTime ?? novel.readingTime,
+            xRestrict: novel.xRestrict,
             bookmarkCount: novel.bookmarkCount,
             bookmarkData: novel.bookmarkData,
             description: novel.caption || '',
@@ -5219,8 +5230,9 @@ function PixivNS(callback) {
 
         let novelList = [];
         function onLoadFinish(data, resolve) {
-            if (data && data.body && data.body.novel && data.body.novel.data) {
-                let list = data.body.novel.data;
+            let list = data?.body?.novel?.data;
+            if (Array.isArray(list)) {
+                list = list.filter(Boolean);
                 novelList = novelList.concat(seriesGrouped ? list.map(normalizeNovel) : list);
             }
 
@@ -5298,35 +5310,29 @@ function PixivNS(callback) {
         return filteredList;
     }
 
-    function rearrangeNovel(list) {
-        let ul = findNovelSection();
-        if (ul == null) {
+    function rearrangeNovel(ul, list) {
+        if (list.length == 0) {
+            ul.children('.pns-empty').remove();
+            ul.children().hide();
+            let empty = $(ul.is('ul') ? '<li>' : '<div>').addClass('pns-empty').attr('role', 'status')
+                .css({ 'grid-column': '1 / -1', 'padding': '24px 0', 'text-align': 'center' })
+                .text(Texts[g_language].nsort_empty);
+            ul.append(empty);
             return;
         }
-        try {
-            let template = getNovelTemplate(ul);
-            if (template == null) {
-                throw new Error('can not create novel template');
-            }
-            let newList = [];
-            $.each(list, function (i, novel) {
-                let e = fillTemplate(template.clone(true), novel);
-                if (e != null) {
-                    newList.push(e);
-                }
-            });
-            ul.empty();
-            $.each(newList, function (i, e) {
-                $(e).css('display', 'block');
-                ul.append(e);
-            });
-            hideLoading();
-        } catch (e) {
-            // 渲染失败时也要关闭 loading，避免一直卡在排序提示上
-            iLog.e('Failed to render sorted novels: ' + e);
-            updateProgress(Texts[g_language].nsort_failed);
-            setTimeout(() => hideLoading(), 3000);
+
+        let template = getNovelTemplate(ul);
+        if (template == null) {
+            throw new Error('can not create novel template');
         }
+        let newList = [];
+        $.each(list, function (i, novel) {
+            let card = fillTemplate(template.clone(true), novel);
+            if (card != null) {
+                newList.push(card.css('display', 'block'));
+            }
+        });
+        ul.empty().append(newList);
     }
 
     function getKeyWord() {
@@ -5346,30 +5352,18 @@ function PixivNS(callback) {
         return 1;
     }
 
-    function showLoading() {
-        let ul = findNovelSection();
-        if (ul == null) {
-            iLog.e('Can not found novel section!');
-            return;
-        }
-
-        ul.hide().before('<div id="loading" style="width:100%;text-align:center;"><img src="' + g_loadingImage + '" /><p id="progress" style="text-align: center;font-size: large;font-weight: bold;padding-top: 10px;">0%</p></div>');
+    function showLoading(ul) {
+        loading = $('<div id="loading" style="width:100%;text-align:center;"><img src="' + g_loadingImage + '" /><p id="progress" style="text-align: center;font-size: large;font-weight: bold;padding-top: 10px;">0%</p></div>');
+        ul.hide().before(loading);
     }
 
-    function hideLoading() {
-        let ul = findNovelSection();
-        if (ul == null) {
-            iLog.e('Can not found novel section!');
-            return;
-        }
-
-        $('#loading').remove();
+    function hideLoading(ul) {
+        loading.remove();
         ul.show();
     }
 
     function updateProgress(msg) {
-        let p = $('#progress');
-        p.text(msg);
+        loading.find('#progress').text(msg);
     }
 
     function addBookmark(element, novelId, restrict) {
@@ -5394,12 +5388,9 @@ function PixivNS(callback) {
                 }
                 let bookmarkId = data.body;
                 iLog.i('Add novel bookmark success, bookmarkId is ' + bookmarkId);
-                element.attr('bookmark-id', bookmarkId);
-                element.find('path:first').css('color', 'rgb(255, 64, 96)');
-                element.find('path:last').css('fill', 'rgb(255, 64, 96)');
-                element.removeAttr('disable');
+                setNovelBookmarkState(element, bookmarkId);
             },
-            error: function () {
+            complete: function () {
                 element.removeAttr('disable');
             }
         });
@@ -5425,12 +5416,9 @@ function PixivNS(callback) {
                     return;
                 }
                 iLog.i('delete novel bookmark success');
-                element.removeAttr('bookmark-id');
-                element.find('path:first').css('color', 'rgb(31, 31, 31)');
-                element.find('path:last').css('fill', 'rgb(255, 255, 255)');
-                element.removeAttr('disable');
+                setNovelBookmarkState(element, null);
             },
-            error: function () {
+            complete: function () {
                 element.removeAttr('disable');
             }
         });
@@ -5495,35 +5483,38 @@ function PixivNS(callback) {
         });
     }
 
-    function main() {
+    async function main() {
         let keyWord = getKeyWord();
         if (keyWord.length == 0) {
             iLog.e('Parse key word error.');
             return;
         }
+        let ul = findNovelSection();
+        if (ul == null) {
+            return;
+        }
         let currentPage = getCurrentPage();
+        showLoading(ul);
 
         if ($('.gtm-novel-searchpage-gs-toggle-button').attr('data-gtm-label') == 'off') {
-            showLoading();
-            $('.gtm-novel-searchpage-gs-toggle-button').parent().next().text();
             // 不常见，不要多语言了
-            $('#loading').find('#progress').text('由于启用了 "' + $('.gtm-novel-searchpage-gs-toggle-button').parent().next().text() + '"，无法进行排序。');
-            setTimeout(() => hideLoading(), 3000);
+            updateProgress('由于启用了 "' + $('.gtm-novel-searchpage-gs-toggle-button').parent().next().text() + '"，无法进行排序。');
+            setTimeout(() => hideLoading(ul), 3000);
             return;
         }
 
-        showLoading();
-        changePageSelector();
-        listnerToKeyBoard();
-        getNovelByPage(keyWord, currentPage, currentPage + g_settings.novelPageCount).then(function (novelList) {
-            let followedUsersPromise = Promise.resolve([]);
-            if (g_settings.novelHideFollowed) {
-                followedUsersPromise = getFollowingOfCurrentUser();
-            }
-            followedUsersPromise.then(function (followedUsers) {
-                rearrangeNovel(sortNovel(novelList, followedUsers));
-            });
-        });
+        try {
+            changePageSelector();
+            listnerToKeyBoard();
+            let novelList = await getNovelByPage(keyWord, currentPage, currentPage + g_settings.novelPageCount);
+            let followedUsers = g_settings.novelHideFollowed ? await getFollowingOfCurrentUser() : [];
+            rearrangeNovel(ul, sortNovel(novelList, followedUsers));
+            hideLoading(ul);
+        } catch (e) {
+            iLog.e('Failed to render sorted novels: ' + e);
+            updateProgress(Texts[g_language].nsort_failed);
+            setTimeout(() => hideLoading(ul), 3000);
+        }
     }
 
     main();

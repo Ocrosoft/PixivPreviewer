@@ -139,7 +139,7 @@ function seriesGroupCard({ series = true, tags = false } = {}) {
             <div><a class="gtm-novel-searchpage-series-result-cover" href="${href}"><img src="/cover.jpg"></a></div>
             <div>
                 <div><div>R-18</div></div>
-                <a class="gtm-novel-searchpage-series-result-title" href="${href}"><div class="charcoal-text-ellipsis">Series A</div></a>
+                <div><a class="gtm-novel-searchpage-series-result-title" href="${href}"><div class="charcoal-text-ellipsis">Series A</div></a></div>
                 <div><a class="gtm-novel-searchpage-series-result-user" href="/users/3"><div><img src="/avatar.png"></div></a>
                     <a class="gtm-novel-searchpage-series-result-user" href="/users/3"><span>Writer</span></a></div>
                 ${tags ? '<div><span><a class="gtm-novel-searchpage-series-result-tag" href="/tags/cat/novels">cat</a></span></div>' : ''}
@@ -170,8 +170,8 @@ test('以系列为单位显示时按收藏排序并整合多页', async ({ page 
             data = [seriesGroupItem({ bookmarkCount: 100 })];
         } else if (params.get('p') === '2') {
             data = [
-                seriesGroupItem({ id: '200', title: 'Series B', bookmarkCount: 900, episodeCount: 12 }),
-                seriesGroupItem({ id: '0', novelId: '201', title: 'One shot', isOneshot: true, bookmarkCount: 300 }),
+                seriesGroupItem({ id: '200', title: 'Series B', bookmarkCount: 900, episodeCount: 12, xRestrict: 2, publishedReadingTime: 600, readingTime: 60 }),
+                seriesGroupItem({ id: '0', novelId: '201', title: 'One shot', isOneshot: true, bookmarkCount: 300, tags: ['one-shot'], xRestrict: 0, publishedReadingTime: 120 }),
             ];
         }
         return route.fulfill({ json: { body: { novel: { data } } } });
@@ -190,4 +190,64 @@ test('以系列为单位显示时按收藏排序并整合多页', async ({ page 
     await expect(page.locator('.pns-episode').first()).toHaveText('共12话');
     await expect(page.locator('.pns-episode').nth(1)).toBeHidden();
     await expect(page.locator('.pns-episode').last()).toHaveText('共3话');
+    await expect(page.locator('.pns-restriction:visible')).toHaveText('R-18G');
+    await expect(page.locator('.pns-reading-time:visible')).toHaveText(['10 分钟', '2 分钟']);
+    await expect(page.locator('.pns-tag-list a')).toHaveText('one-shot');
+    await expect(page.getByRole('button', { name: '收藏', exact: true })).toHaveCount(1);
 });
+
+test('首屏只有单篇时，跨页系列保留话数且单篇可切换收藏', async ({ page }) => {
+    await page.route('**/ajax/search/novels/cat?**', route => {
+        const pageNumber = new URL(route.request().url()).searchParams.get('p');
+        const data = pageNumber === '1'
+            ? [seriesGroupItem({ id: '0', novelId: '201', title: 'One shot', isOneshot: true, bookmarkCount: 0, xRestrict: 1 })]
+            : [seriesGroupItem({ id: '200', title: 'Series B', bookmarkCount: 900, episodeCount: 12 })];
+        return route.fulfill({ json: { body: { novel: { data } } } });
+    });
+    await page.route('**/ajax/novels/bookmarks/add', route => {
+        expect(route.request().headers()['x-csrf-token']).toBe(token);
+        expect(route.request().postDataJSON()).toMatchObject({ novel_id: '201', restrict: 0 });
+        return route.fulfill({ json: { error: false, body: '901' } });
+    });
+    await page.route('**/ajax/novels/bookmarks/delete', route => {
+        expect(route.request().postDataJSON()).toMatchObject({ book_id: '901' });
+        return route.fulfill({ json: { error: false } });
+    });
+    await openPage(page, {
+        path: '/search?q=cat&type=novel',
+        body: `<div data-ga4-label="works_content"><div>${seriesGroupCard({ series: false, tags: true })}</div></div>${pager}`,
+        settings: { enableNovelSort: true, novelPageCount: 2 },
+    });
+    await expect(page.locator('.pns-title')).toHaveText(['Series B', 'One shot']);
+    await expect(page.locator('.pns-episode:visible')).toHaveText('共12话');
+    await expect(page.locator('.pns-bookmark-count:visible')).toHaveText('900');
+    await expect(page.locator('.pns-restriction:visible')).toHaveText('R-18');
+    const like = page.getByRole('button', { name: '收藏', exact: true });
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+    await like.press('Enter');
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+});
+
+for (const grouped of [false, true]) {
+    test('小说' + (grouped ? '分组' : '网格') + '全部被筛掉时结束加载并显示提示', async ({ page }) => {
+        await page.route('**/ajax/search/novels/cat?**', route => {
+            const data = grouped ? [seriesGroupItem({ bookmarkCount: 5 })] : [novel(21, 5)];
+            return route.fulfill({ json: { body: { novel: { data } } } });
+        });
+        const body = grouped
+            ? `<div data-ga4-label="works_content"><div>${seriesGroupCard()}</div></div>${pager}`
+            : novelBody(false);
+        await openPage(page, {
+            path: '/search?q=cat&type=novel',
+            body,
+            settings: { enableNovelSort: true, novelPageCount: 1, novelFavFilter: 10 },
+        });
+        await expect(page.locator('#loading')).toHaveCount(0);
+        const works = page.locator('[data-ga4-label="works_content"]');
+        await expect(works.locator('.pns-empty')).toBeVisible();
+        await expect(works.locator('.pns-empty')).toHaveText('没有符合条件的小说');
+        await expect(works.locator('.col-span-1:visible')).toHaveCount(0);
+    });
+}
