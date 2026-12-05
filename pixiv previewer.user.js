@@ -2677,96 +2677,137 @@ function gmcBuildStyle() {
         animation: fadeOut 0.75s ease 2s forwards;
       }
 
+        /* 颜色跟随 Pixiv 的 color-scheme（深色模式下 :root 为 dark），原生控件也会一起切换 */
         #gmc-frame
         {
-          background-color: #F6F8FA;
-          color: #1F2328;
-          box-shadow: 0 0 0 1px #D0D7DE, 0 16px 32px rgba(1,4,9,0.2) !important;
+          --pp-gmc-bg: #F6F8FA;
+          --pp-gmc-panel: #FFFFFF;
+          --pp-gmc-text: #1F2328;
+          --pp-gmc-border: #D0D7DE;
+          --pp-gmc-control-border: #1F232826;
+          --pp-gmc-control-bg: #F6F8FA;
+          --pp-gmc-control-hover: #F3F4F6;
+          --pp-gmc-input-focus: #FFFFFF;
+          --pp-gmc-button-text: #24292F;
+          --pp-gmc-muted: #6E7781;
+          --pp-gmc-icon: #000000;
+          --pp-gmc-danger: #CF222E;
+          --pp-gmc-success: #1A7F37;
+          --pp-gmc-shadow: rgba(1, 4, 9, 0.2);
+        }
+
+        @supports (color: light-dark(#FFFFFF, #000000))
+        {
+          #gmc-frame
+          {
+            --pp-gmc-bg: light-dark(#F6F8FA, #1F1F1F);
+            --pp-gmc-panel: light-dark(#FFFFFF, #2A2A2A);
+            --pp-gmc-text: light-dark(#1F2328, #F5F5F5);
+            --pp-gmc-border: light-dark(#D0D7DE, #FFFFFF1F);
+            --pp-gmc-control-border: light-dark(#1F232826, #FFFFFF26);
+            --pp-gmc-control-bg: light-dark(#F6F8FA, #1F1F1F);
+            --pp-gmc-control-hover: light-dark(#F3F4F6, #3A3A3A);
+            --pp-gmc-input-focus: light-dark(#FFFFFF, #000000);
+            --pp-gmc-button-text: light-dark(#24292F, #F5F5F5);
+            --pp-gmc-muted: light-dark(#6E7781, #858585);
+            --pp-gmc-icon: light-dark(#000000, #F5F5F5);
+            --pp-gmc-danger: light-dark(#CF222E, #FF6A69);
+            --pp-gmc-success: light-dark(#1A7F37, #3FB950);
+            --pp-gmc-shadow: light-dark(rgba(1, 4, 9, 0.2), rgba(0, 0, 0, 0.6));
+          }
+        }
+
+        #gmc-frame
+        {
+          background-color: var(--pp-gmc-bg);
+          color: var(--pp-gmc-text);
+          box-shadow: 0 0 0 1px var(--pp-gmc-border), 0 16px 32px var(--pp-gmc-shadow) !important;
         }
 
         #gmc-frame .section_header_holder
         {
-          background-color: #FFFFFF;
-          border: 1px solid #D0D7DE;
+          background-color: var(--pp-gmc-panel);
+          border: 1px solid var(--pp-gmc-border);
         }
 
         #gmc-frame_buttons_holder
         {
-          background-color: #FFFFFF;
-          box-shadow: 0 0 0 1px #D0D7DE, 0 16px 32px rgba(1,4,9,0.2) !important;
+          background-color: var(--pp-gmc-panel);
+          box-shadow: 0 0 0 1px var(--pp-gmc-border), 0 16px 32px var(--pp-gmc-shadow) !important;
         }
 
         #gmc-frame input[type="text"],
         #gmc-frame textarea,
         #gmc-frame select
         {
-          border: 1px solid #D0D7DE;
+          border: 1px solid var(--pp-gmc-border);
         }
 
         #gmc-frame select
         {
-          background-color: #F6F8FA;
+          background-color: var(--pp-gmc-control-bg);
+          color: var(--pp-gmc-text);
         }
 
         #gmc-frame select:hover
         {
-          background-color: #F3F4F6;
-          border-color: #1F232826;
+          background-color: var(--pp-gmc-control-hover);
+          border-color: var(--pp-gmc-control-border);
         }
 
         #gmc-frame input[type="text"],
         #gmc-frame textarea
         {
-          background-color: #F6F8FA;
-          color: #1F2328;
+          background-color: var(--pp-gmc-control-bg);
+          color: var(--pp-gmc-text);
         }
 
         #gmc-frame input[type="text"]:focus,
         #gmc-frame textarea:focus
         {
-          background-color: #FFFFFF;
+          background-color: var(--pp-gmc-input-focus);
         }
 
         #gmc-frame [type=button],
         #gmc-frame .saveclose_buttons
         {
-          background-color: #f6f8fa;
-          border-color: #1f232826;
+          background-color: var(--pp-gmc-control-bg);
+          border-color: var(--pp-gmc-control-border);
           box-shadow: 0 1px 0 rgba(31,35,40,0.04), inset 0 1px 0 rgba(255,255,255,0.25);
-          color: #24292f;
+          color: var(--pp-gmc-button-text);
         }
 
         #gmc-frame [type=button]:hover,
         #gmc-frame .saveclose_buttons:hover
         {
-          background-color: #f3f4f6;
-          border-color: #1f232826;
+          background-color: var(--pp-gmc-control-hover);
+          border-color: var(--pp-gmc-control-border);
         }
 
         #gmc-frame .gmc-checkbox
         {
-          border-color: #6E7781;
+          border-color: var(--pp-gmc-muted);
         }
 
         #gmc-frame input[type="radio"]
         {
-          color: #6E7781;
+          color: var(--pp-gmc-muted);
         }
 
         #gmc-frame svg
         {
-          fill: #000000;
+          fill: var(--pp-gmc-icon);
         }
 
         #gmc-frame .section_header
         {
-          border-bottom: 1px solid #D0D7DE;
+          border-bottom: 1px solid var(--pp-gmc-border);
         }
 
         #gmc-frame #gmc-frame_section_3 .config_var:not(:last-child),
         #gmc-frame #gmc-frame_section_4 .config_var:not(:last-child)
         {
-          border-bottom: 1px solid #D0D7DE;
+          border-bottom: 1px solid var(--pp-gmc-border);
         }
 
         #gmc-frame #gmc-frame_saveBtn
@@ -2789,28 +2830,28 @@ function gmcBuildStyle() {
 
         #gmc-frame #gmc-frame_section_4 input
         {
-          background-color: #F6F8FA;
-          border-color: #1F232826;
+          background-color: var(--pp-gmc-control-bg);
+          border-color: var(--pp-gmc-control-border);
           box-shadow: 0 1px 0 rgba(31,35,40,0.04), inset 0 1px 0 rgba(255,255,255,0.25);
-          color: #CF222E;
+          color: var(--pp-gmc-danger);
         }
 
         #gmc-frame #gmc-frame_section_4 input:hover
         {
           background-color: #A40E26;
-          border-color: #1F232826;
+          border-color: var(--pp-gmc-control-border);
           box-shadow: 0 1px 0 rgba(31,35,40,0.04);
           color: #ffffff;
         }
 
         #gmc-saved
         {
-          color: #1a7f37;
+          color: var(--pp-gmc-success);
         }
 
         #gmc-saved svg path
         {
-          fill: #1a7f37;
+          fill: var(--pp-gmc-success);
         }
 
         #gmc-frame .reset_holder {
