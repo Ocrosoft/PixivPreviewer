@@ -49,6 +49,30 @@ test('设置可关闭、切换语言、保存并在重载后生效', async ({ pa
     await expect(page.locator('.pp-control a').first()).not.toHaveAttribute('target');
 });
 
+test('设置面板跟随 Pixiv 的深色/浅色模式切换配色', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openPage(page);
+    // Pixiv 深色模式会给 :root 设置 color-scheme: dark
+    await page.addStyleTag({ content: ':root { color-scheme: dark; }' });
+    await page.locator('#pp-settings').click();
+    await expect(page.locator('#gmc-frame_field_lang')).toBeVisible();
+    const colors = () => page.evaluate(() => {
+        const style = selector => getComputedStyle(document.querySelector(selector));
+        return {
+            frame: style('#gmc-frame').backgroundColor,
+            panel: style('#gmc-frame .section_header_holder').backgroundColor,
+            text: style('#gmc-frame').color,
+            select: style('#gmc-frame_field_lang').color,
+            selectScheme: style('#gmc-frame_field_lang').colorScheme,
+        };
+    });
+    expect(await colors()).toEqual({ frame: 'rgb(31, 31, 31)', panel: 'rgb(42, 42, 42)',
+        text: 'rgb(245, 245, 245)', select: 'rgb(245, 245, 245)', selectScheme: 'dark' });
+    await page.evaluate(() => document.documentElement.style.setProperty('color-scheme', 'light'));
+    expect(await colors()).toEqual({ frame: 'rgb(246, 248, 250)', panel: 'rgb(255, 255, 255)',
+        text: 'rgb(31, 35, 40)', select: 'rgb(31, 35, 40)', selectScheme: 'light' });
+});
+
 test('没有语言字段的旧配置继承页面语言并保留新字段默认值', async ({ page }) => {
     await openPage(page, { lang: 'ja', storage: { PixivPreview: { original: true } } });
     await page.locator('#pp-settings').click();
